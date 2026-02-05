@@ -1,10 +1,10 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from passlib.hash import bcrypt
 import httpx
 import os
 import uuid
+import hashlib
 from datetime import datetime
 
 app = FastAPI()
@@ -16,13 +16,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 环境变量
 API_KEY = os.environ.get("API_KEY")
 API_URL = os.environ.get("API_URL")
 JSONBIN_KEY = os.environ.get("JSONBIN_KEY")
 JSONBIN_ID = os.environ.get("JSONBIN_ID")
 
-# AI配置 - 模型名称一字不改
 AI_PLAYERS = {
     "claude": {
         "name": "Claude",
@@ -69,6 +67,9 @@ class UserLogin(BaseModel):
     username: str
     password: str
 
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode()).hexdigest()
+
 @app.post("/register")
 async def register(user: UserRegister):
     db = await get_db()
@@ -80,7 +81,7 @@ async def register(user: UserRegister):
     new_user = {
         "id": str(uuid.uuid4()),
         "username": user.username,
-        "password_hash": bcrypt.hash(user.password),
+        "password_hash": hash_password(user.password),
         "created_at": datetime.now().isoformat()
     }
     db["users"].append(new_user)
@@ -94,7 +95,7 @@ async def login(user: UserLogin):
     
     for u in db["users"]:
         if u["username"] == user.username:
-            if bcrypt.verify(user.password, u["password_hash"]):
+            if hash_password(user.password) == u["password_hash"]:
                 return {"success": True, "user_id": u["id"], "username": u["username"]}
             else:
                 raise HTTPException(401, "密码错误")
